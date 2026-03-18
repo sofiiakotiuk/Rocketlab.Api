@@ -1,0 +1,20 @@
+POST http://localhost:5297/nodes
+Content-Type: application/json
+
+{
+    "name":"Test",
+    "parentId": 1
+}
+
+###
+POST http://localhost:5297/nodes/1
+Content-Type: application/json
+
+{
+    "value":10000,
+    "key": "TestProp"
+}
+
+###
+
+GET http://localhost:5297/nodes/rocket

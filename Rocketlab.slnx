@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Rocketlab.Api/Rocketlab.Api.csproj" />
+  <Project Path="RocketlabTest/RocketlabTest.csproj" />
+</Solution>
