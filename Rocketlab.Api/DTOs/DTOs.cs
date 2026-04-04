@@ -15,6 +15,7 @@ public record AddPropertyDTO(
 public record NodeResponce (
     int Id,
     string Name,
+    string Path, 
     List<NodeResponce>Children,
     List<PropertyResponce>Properties
 );

@@ -22,19 +22,26 @@ public static class NodeEndpoints
         CreateNodeDTO dto, 
         RocketlabContext db)
     {
+        string fullPath= "";
         if (dto.parentId.HasValue)
         {
-            var parentExists = await db.nodes.AnyAsync(n => n.Id == dto.parentId);
-            if (!parentExists)
+            var parent = await db.nodes.FindAsync(dto.parentId);
+            if (parent==null)
             {
                 return Results.NotFound($"Parent node with id {dto.parentId} does not exist");
             }
+            fullPath = $"{parent.Path}/{dto.Name}";
+        }
+        else
+        {
+            fullPath = $"/{dto.Name}";
         }
 
         var newNode = new Node 
         {
             Name = dto.Name, 
             ParentId = dto.parentId,
+            Path = fullPath,
             properties = new List<Property>(),
             Children = new List<Node>()
         };
@@ -50,18 +57,17 @@ public static class NodeEndpoints
         AddPropertyDTO dto, 
         RocketlabContext db)
     {
-        var nodeExists = await db.nodes.AnyAsync(n => n.Id == nodeId);
-        if (!nodeExists) 
-        {
-            return TypedResults.NotFound("Node for adding property is not found");
-        }
+    var node = await db.nodes.FindAsync(nodeId);
 
-        var prop = new Property 
-        { 
-            Value = dto.Value, 
-            Key = dto.Key, 
-            ParentNodeId = nodeId 
-        };
+    if (node == null) return TypedResults.NotFound($"Parent node with Id {nodeId} is not found");
+
+    var prop = new Property 
+    { 
+        Value = dto.Value, 
+        Key = dto.Key, 
+        ParentNodeId = nodeId,
+        Path = $"{node.Path}[{dto.Key}]"
+    };
 
         await db.properties.AddAsync(prop);
         await db.SaveChangesAsync();
@@ -70,48 +76,46 @@ public static class NodeEndpoints
         return TypedResults.Created($"/nodes/{prop.Id}", response);
     }
 
-    public static async Task<IResult> GetByPath(
-        string path, 
-        RocketlabContext db)
+
+    public static async Task<IResult> GetByPath(string path, RocketlabContext db)
     {
-        var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries); 
-        Node? current = null;
+    var searchPath = path.StartsWith('/') ? path : $"/{path}";
 
-        foreach (var part in parts)
-        {
-            int? currentId = current?.Id;
-            current = await db.nodes
-                .Include(n => n.properties)
-                .Include(n => n.Children)
-                .FirstOrDefaultAsync(n => n.Name == part && n.ParentId == currentId);
+    var allRelatedNodes = await db.nodes
+        .Include(n => n.properties)
+        .Where(n => n.Path == searchPath || n.Path!.StartsWith(searchPath + "/"))
+        .ToListAsync();
 
-            if (current == null) return TypedResults.NotFound("Path not found");
-        }
+    var targetNode = allRelatedNodes.FirstOrDefault(n => n.Path == searchPath);
 
-        if (current == null) return TypedResults.NotFound("Path is empty");
+    if (targetNode != null)
+    {
+        return TypedResults.Ok(MapToDto(targetNode));
+    }
 
-        await LoadChildrenRecursive(current, db);
-        
-        return TypedResults.Ok(MapToDto(current));
+    var property = await db.properties
+        .FirstOrDefaultAsync(p => p.Path == searchPath);
+
+    if (property != null)
+    {
+        return TypedResults.Ok(new PropertyResponce(
+            property.Id, 
+            property.Key, 
+            property.Value, 
+            property.ParentNodeId));
+    }
+
+    return TypedResults.NotFound($"Path '{searchPath}' not found");
     }
 
 
-    private static async Task LoadChildrenRecursive(Node node, RocketlabContext db)
-    {
-        await db.Entry(node).Collection(n => n.Children).LoadAsync();
-        await db.Entry(node).Collection(n => n.properties).LoadAsync();
-
-        foreach (var child in node.Children)
-        {
-            await LoadChildrenRecursive(child, db);
-        }
-    }
 
     private static NodeResponce MapToDto(Node node)
     {
         return new NodeResponce(
             Id: node.Id,
             Name: node.Name,
+            Path: node.Path ?? "/" + node.Name,
             Properties: (node.properties ?? new List<Property>())
                 .Select(p => new PropertyResponce(p.Id, p.Key, p.Value, p.ParentNodeId))
                 .ToList(),

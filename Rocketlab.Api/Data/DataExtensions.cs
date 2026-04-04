@@ -1,5 +1,6 @@
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure.Internal;
 
 public static class DataExtensions
 {
@@ -45,18 +46,48 @@ public static class DataExtensions
             parentStage.Children.Add(engine);
         }
 
+    BuildPath (rocket);
+
     await context.nodes.AddAsync(rocket);
     await context.SaveChangesAsync();
 
-      /*  var allNodes = await context.nodes
+   /*    var allNodes = await context.nodes
         .Include(n => n.Children)
         .Include(n => n.properties)
         .ToListAsync();
 
     foreach (var node in allNodes)
     {
-        Console.WriteLine($"Node: {node.Name}, Properties: {node.properties.Count}, Children: {node.Children.Count}");
+        Console.WriteLine($"Node: {node.Name}, Properties: {node.properties.Count}, Children: {node.Children.Count}, Path: {node.Path}");
     }*/
     }
 
+    public static void BuildPath(Node root)
+    {
+        var stack = new Stack<(Node node, Node? parent)>();
+        stack.Push((root, null));
+
+        while (stack.Count > 0)
+        {
+            
+            var (current, parent) = stack.Pop();
+            current.Path = parent==null? $"/{current.Name}" : $"{parent.Path}/{current.Name}";
+
+            if (current.Children != null)
+            {
+                for (int i = current.Children.Count-1; i>=0; i--)
+                {
+                 stack.Push((current.Children[i], current));   
+                }
+            }
+
+                if (current.properties != null)
+            {
+                foreach (var prop in current.properties)
+                {
+                    prop.Path = $"{current.Path}[{prop.Key}]"; 
+                }
+            }
+        }
+    }
 }

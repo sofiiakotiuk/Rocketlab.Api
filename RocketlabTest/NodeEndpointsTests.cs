@@ -28,7 +28,7 @@ public class UnitTest1
 
         var dto = new CreateNodeDTO("child", parent.Id);
         var result = await NodeEndpoints.CreateNode(dto, db);
-        Assert.NotNull(result);
+        Assert.IsType<Created<NodeResponce>>(result);
         Assert.Equal(2, db.nodes.Count());
         
     }
@@ -40,7 +40,7 @@ public class UnitTest1
         var dto = new CreateNodeDTO ("child", 999);
         var result = await NodeEndpoints.CreateNode(dto, db);
 
-        Assert.True(result is NotFound<string>);   
+        Assert.IsType<NotFound<string>>(result);   
     
     }
 
@@ -52,7 +52,7 @@ public class UnitTest1
         var dto = new CreateNodeDTO ("root", null);
         var result = await NodeEndpoints.CreateNode(dto, db);
 
-        Assert.NotNull(result);
+        Assert.IsType<Created<NodeResponce>>(result);
         Assert.Equal(1, db.nodes.Count());
 
     }
@@ -66,9 +66,12 @@ public class UnitTest1
         await db.SaveChangesAsync();
 
         var dto = new AddPropertyDTO (100, "thrust");
-
         var result = await NodeEndpoints.AddProperty(parent.Id, dto, db);
 
+        var prop = await db.properties.FirstAsync();
+        
+        Assert.Equal(parent.Id, prop.ParentNodeId);
+        Assert.Equal("thrust", prop.Key);
         Assert.Equal(1,db.properties.Count());
     }
     [Fact]
@@ -92,13 +95,17 @@ public class UnitTest1
         var child = new Node {Name = "engine", ParentNode = root};
         root.Children.Add(child);
 
+        DataExtensions.BuildPath(root);
+
         await db.nodes.AddRangeAsync(root, child);
         await db.SaveChangesAsync();
 
         var result = await NodeEndpoints.GetByPath("/root", db);
-
-        Assert.IsType<Ok<NodeResponce>>(result);
-    }
+        var okResult = Assert.IsType<Ok<NodeResponce>>(result);
+        
+        Assert.Single(okResult.Value!.Children); 
+        Assert.Equal("engine", okResult.Value.Children[0].Name);   
+         }
 
     [Fact]
     public async Task GetSubtreeByPath_ShouldReturn404_WhenInvalidPath()
@@ -109,4 +116,4 @@ public class UnitTest1
 
         Assert.IsType<NotFound<string>>(result);
     }
-}
+    }

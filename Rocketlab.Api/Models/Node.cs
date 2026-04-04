@@ -11,4 +11,6 @@ public class Node
 
     public int? ParentId { get; set; }
     public Node? ParentNode {get;set;}
+
+    public string? Path {get;set;}
 }
